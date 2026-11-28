@@ -57,7 +57,7 @@ python -m http.server 8099
 它对着**真在跑的进程**发真请求，不 mock、不读代码推断、失败不允许算通过：
 
 ```bash
-node verify/verify-all.mjs        # 46 项，全过退出 0，否则退出 1
+node verify/verify-all.mjs        # 48 项，全过退出 0，否则退出 1
 ```
 
 覆盖范围：
@@ -66,7 +66,7 @@ node verify/verify-all.mjs        # 46 项，全过退出 0，否则退出 1
 | --- | --- | --- |
 | Nebula Music | :8080 | 15 |
 | Shortlink | :8092 | 8 |
-| Cloud Gallery | :8083 | 15 |
+| Cloud Gallery | :8083 | 17 |
 | Hypernova | :8099 | 5 |
 | FZL Hub | 本地文件 | 3 |
 
@@ -80,6 +80,9 @@ node verify/verify-all.mjs        # 46 项，全过退出 0，否则退出 1
 - 采集来的真歌不是「库里有记录」，而是拿它那个 archive.org 地址**真的取回字节**
 - 图库上传后不是「返回了 id」，而是**把三种尺寸的图都取回来**、验 JPEG 魔数、删掉后再验 404
 - 短链不是「创建成功」，而是**跟着 302 走一遍**，再查统计是不是真的记了这次点击
+- 图库的分享链接不是「302 且 Location 不为空」就算过 —— 而是**匿名跟进去**，验 `200 + image/*` 且 body 非空。
+  这条是被真事故逼出来的：分享目标一度指向 `/api/images/{id}`（需要登录），别人点开只看到 401，
+  而当时那两个「302 / Location 不为空」的断言照样全绿。附带一条「目标不能是 `/api/` 私人接口」，回归立刻红
 
 跑之前需要四个服务都起着（README 各自有启动方式）。脚本输出的 `verify/verify-report.json` 是原始数据，已 gitignore。
 

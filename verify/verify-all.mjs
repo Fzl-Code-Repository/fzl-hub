@@ -253,6 +253,25 @@ async function verifyGallery(shortcode) {
     record(P, '分享链接能跳转', viaShare.status === 302 || viaShare.status === 301,
       `${viaShare.status} → ${viaShare.headers?.get('location') ?? '-'}`);
 
+    // 分享的语义不是「接口返回 200」，也不是「302 且 Location 不为空」——
+    // 是**没有账号的人点开能不能看到图**。这两个断言在目标指向 /api/images/{id}
+    // 那个需要登录的接口时同样全绿（分享功能整个坏掉，验收也报全过）。
+    // 所以这里必须真的跟进去，匿名、不带任何 token，验 200 + image/* + 非空 body。
+    const location = viaShare.headers?.get('location') ?? '';
+    if (location) {
+      const target = location.startsWith('http') ? location : `${base}${location}`;
+      const anonView = await hit(target, { parse: 'buffer', timeout: 8000 });
+      const isImage = (anonView.ct ?? '').startsWith('image/');
+      record(P, '匿名（不带 token）点开分享链接能直接看到图', anonView.ok && anonView.status === 200 && isImage && (anonView.body?.length ?? 0) > 0,
+        `${anonView.status} · ${anonView.ct || '-'} · ${anonView.body?.length ?? 0} B · 目标 ${target.slice(0, 52)}`);
+
+      // 顺手钉死「别再把分享目标指回需要登录的私人接口」这条，regression 一旦回来立刻红
+      record(P, '分享目标不是需要登录的 /api/ 接口', !/\/api\/(images|albums)\//.test(target),
+        target.includes('/api/') ? `直指私人接口：${target.slice(0, 60)}` : '/files/ 能力 URL');
+    } else {
+      record(P, '匿名（不带 token）点开分享链接能直接看到图', false, '302 没有 Location，无从验证');
+    }
+
     if (shortcode) {
       record(P, '短链服务与图库是同一套（cloud-gallery 复用了 shortlink）', true,
         `短链 ${shortcode.code} 指向 ${shortcode.target}`);
