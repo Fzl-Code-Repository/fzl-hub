@@ -12,7 +12,7 @@
 //      的截图就该怀疑这个，而不是怀疑浏览器缓存。所以每张都先等目标元素出现再截。
 
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,15 +21,30 @@ import { setTimeout as sleep } from 'node:timers/promises';
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const OUT = process.argv[2] || join(HERE, '..', '.shots');
+const DIRS_TO_CLEAN = [];  // 临时 user-data-dir，脚本结束统一删
 mkdirSync(OUT, { recursive: true });
 
 async function withChrome(windowSize, fn) {
-  const PORT = 9300 + Math.floor(Math.random() * 600);
+  // 别再随机挑端口：9300+random(600) 在连着跑几轮之后会撞上 TIME_WAIT 里的旧端口，
+  // 表现就是「CDP 端点没起来」——而进程其实好好活着，只是绑不上那个端口。
+  // 让 Chrome 自己挑（--remote-debugging-port=0），启动后把它选的端口写进
+  // <user-data-dir>/DevToolsActivePort（第一行端口、第二行路径），读它就永远不会撞。
   const udd = mkdtempSync(join(tmpdir(), 'hub-shot-'));
-  const p = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORT}`,
+  const p = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0',
     `--user-data-dir=${udd}`, '--no-first-run', '--disable-gpu', '--hide-scrollbars',
     '--autoplay-policy=no-user-gesture-required', `--window-size=${windowSize}`, 'about:blank'],
   { stdio: 'ignore' });
+
+  const portFile = join(udd, 'DevToolsActivePort');
+  let PORT = 0;
+  for (let i = 0; i < 120 && !PORT; i++) {
+    if (existsSync(portFile)) {
+      const line = String(readFileSync(portFile, 'utf8')).split('\n')[0].trim();
+      if (/^\d+$/.test(line)) PORT = Number(line);
+    }
+    if (!PORT) await sleep(250);
+  }
+  if (!PORT) { p.kill(); throw new Error(`Chrome 没写出 DevToolsActivePort（user-data-dir=${udd}）`); }
 
   let ws;
   for (let i = 0; i < 80; i++) {
@@ -62,7 +77,14 @@ async function withChrome(windowSize, fn) {
   };
   await send('Page.enable'); await send('Runtime.enable');
   try { return await fn({ send, ev }); }
-  finally { try { ws.close(); } catch {} p.kill('SIGKILL'); }
+  finally {
+    try { ws.close(); } catch {}
+    p.kill('SIGKILL');
+    // 每轮都会建一个临时 profile（几十 MB），不清会在 Temp 里越堆越多。
+    // 不能在这里 setTimeout 延迟删：那个定时器如果 unref 了，脚本一结束就永远不执行；
+    // 不 unref 又会把进程吊住 1.5 秒。所以只登记，最后统一同步清（见文件末尾）。
+    DIRS_TO_CLEAN.push(udd);
+  }
 }
 
 /** 等到某个条件为真，超时就返回 false（不抛，让截图照常进行但日志里看得见） */
@@ -116,17 +138,32 @@ await withChrome('1440,900', async (c) => {
   await c.send('Page.navigate', { url: 'http://127.0.0.1:8083/' });
   await sleep(1200);
 
+  // 优先用 showcase 账号登录：它库里有六张真实项目截图（截图橱窗相册），
+  // 截出来是「这个东西真在用」，而不是一个新注册账号的三张占位渐变图。
+  // 账号不存在就退回现注册一个 —— 脚本不能依赖「上一次跑过」。
   const uniq = 'shot' + Date.now().toString(36);
   const setup = await c.ev(`(async () => {
     const H = { 'Content-Type': 'application/json' };
-    const reg = await fetch('/api/auth/register', { method: 'POST', headers: H,
-      body: JSON.stringify({ username: '${uniq}', email: '${uniq}@example.com',
-        password: 'uitest12345', displayName: '截图账号' }) });
-    const rj = await reg.json();
-    if (!rj.token) return 'register-failed: ' + JSON.stringify(rj).slice(0, 160);
+    let rj = await (await fetch('/api/auth/login', { method: 'POST', headers: H,
+      body: JSON.stringify({ identifier: 'showcase', password: 'showcase1234' }) })).json();
+    if (!rj || !rj.token) {
+      const reg = await fetch('/api/auth/register', { method: 'POST', headers: H,
+        body: JSON.stringify({ username: '${uniq}', email: '${uniq}@example.com',
+          password: 'uitest12345', displayName: '截图账号' }) });
+      rj = await reg.json();
+    }
+    if (!rj.token) return 'login-and-register-failed: ' + JSON.stringify(rj).slice(0, 160);
     localStorage.setItem('gallery.token', rj.token);
     localStorage.setItem('gallery.user', JSON.stringify(rj.user));
     const T = { Authorization: 'Bearer ' + rj.token };
+
+    // 已有内容就别再往里灌：showcase 库里的六张是真实项目截图，新传的渐变图
+    // 反而把首屏挤满，截出来看不出这是什么。
+    const existing = await (await fetch('/api/images?size=10', { headers: T })).json();
+    if ((existing.items || []).length >= 3) {
+      return JSON.stringify({ reused: true, count: (existing.items || []).length,
+        user: rj.user?.displayName || '' });
+    }
 
     // 现画三张渐变图上传 —— 不依赖任何外部素材
     const mk = async (label, c1, c2) => {
@@ -209,3 +246,12 @@ await withChrome('1440,900', async (c) => {
 });
 
 console.log('\n截图目录:', OUT);
+
+// 统一清临时 profile。Chrome 收到 SIGKILL 后还要一小会儿收尾子进程，
+// 所以带重试；删不掉也不影响截图结果，只是 Temp 里多个目录。
+for (const dir of DIRS_TO_CLEAN) {
+  for (let i = 0; i < 6; i++) {
+    try { rmSync(dir, { recursive: true, force: true }); break; }
+    catch { await sleep(300); }
+  }
+}
