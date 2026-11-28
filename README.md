@@ -1,0 +1,55 @@
+# FZL 工作室 · 官网
+
+工作室作品集门户。单文件 HTML，零外部依赖 —— 没有构建步骤，没有 CDN，没有外链字体和图片，双击 `index.html` 就能看。
+
+**在线预览**：`index.html`（单文件 15.9 KB）
+
+## 为什么是单文件
+
+官网这种东西，改一次要跑一次构建、装一堆依赖，是白白消耗注意力。这里的选择：
+
+- **零依赖**：所有样式、脚本、图形都内联。断网也能完整打开，部署就是复制一个文件。
+- **真正的动态背景**：Canvas 粒子星场 + 近邻连线，不是贴一张会动的 GIF。
+- **渐进增强**：进场动画靠 IntersectionObserver，JS 不可用时内容照常显示 —— 不会因为脚本报错变白屏。
+
+## 内容
+
+- **Hero**：FZL 工作室 / 把想法做成能跑的东西，Canvas 粒子背景
+- **作品**：四张卡片，悬停上浮 + 发光描边
+
+  | 项目 | 说明 |
+  | --- | --- |
+  | [Hypernova](https://github.com/Fzl-Code-Repository/hypernova) | 零依赖未来感 UI 组件集 |
+  | [Nebula Music](https://github.com/Fzl-Code-Repository/nebula-music) | 音乐流媒体平台（Spring Boot 后端 + 自建用户中心） |
+  | [Cloud Gallery](https://github.com/Fzl-Code-Repository/cloud-gallery) | 云图库（相册、缩略图、短链分享） |
+  | [Shortlink](https://github.com/Fzl-Code-Repository/shortlink) | 短链接服务（跳转与访问统计） |
+
+- **关于**：四个数字块（开源项目 4 / 外部依赖 0 / 可自部署 100% / 迭代中 ∞）
+- **footer**：2026 · Built with DSH
+
+## 响应式
+
+窄屏（≤ 700px）下作品卡片自动改为单列。已在 390×844 视口实测：四张卡片左边距一致、无横向溢出。
+
+## 本地查看
+
+```bash
+# 直接打开
+start index.html
+
+# 或者起个静态服务
+python -m http.server 8099
+```
+
+## 验收记录
+
+这份页面本身是**用 DSH 插件指挥桌面 Qoder CN 做出来的**，随后做了独立验收：
+
+- 文件存在，15923 B
+- 除四个 GitHub 链接外，无任何 `http(s)` 外链资源
+- 无头 Chrome 真滚动整页截图确认视觉正常（1440×900，scrollHeight 2656）
+- 移动端 390×844 视口确认单列、无溢出
+
+## License
+
+MIT
