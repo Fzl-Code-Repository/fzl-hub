@@ -57,7 +57,7 @@ python -m http.server 8099
 它对着**真在跑的进程**发真请求，不 mock、不读代码推断、失败不允许算通过：
 
 ```bash
-node verify/verify-all.mjs        # 42 项，全过退出 0，否则退出 1
+node verify/verify-all.mjs        # 46 项，全过退出 0，否则退出 1
 ```
 
 覆盖范围：
@@ -65,10 +65,13 @@ node verify/verify-all.mjs        # 42 项，全过退出 0，否则退出 1
 | 项目 | 端口的服务 | 断言数 |
 | --- | --- | --- |
 | Nebula Music | :8080 | 15 |
-| Shortlink | :8092 | 6 |
-| Cloud Gallery | :8083 | 13 |
+| Shortlink | :8092 | 8 |
+| Cloud Gallery | :8083 | 15 |
 | Hypernova | :8099 | 5 |
 | FZL Hub | 本地文件 | 3 |
+
+> 注：云端图库与短链服务现在都**自带前端**，所以两个项目的断言里各多了两条 —— 页面能打开、
+> 静态脚本真的能加载且不是空壳。「接口 200」不等于「用户能用」，这两条就是那道防线。
 
 几个**「能证伪」才叫验收**的例子：
 
@@ -79,6 +82,26 @@ node verify/verify-all.mjs        # 42 项，全过退出 0，否则退出 1
 - 短链不是「创建成功」，而是**跟着 302 走一遍**，再查统计是不是真的记了这次点击
 
 跑之前需要四个服务都起着（README 各自有启动方式）。脚本输出的 `verify/verify-report.json` 是原始数据，已 gitignore。
+
+### 出桌面报告（`verify/shots.mjs` + `verify/make-report.mjs`）
+
+验收脚本只产出 JSON，人看着累。这两个脚本把它变成一份能双击打开的离线 HTML：
+
+```bash
+node verify/shots.mjs             # 真无头 Chrome 截五个项目的真实截图 → .shots/
+node verify/make-report.mjs       # 拼成单文件 HTML → 桌面
+```
+
+报告里图片是 base64 内嵌的，断网也能开；每个项目一节，断言明细可折叠，还有一张「哪些没做完」的清单。
+
+写这两个脚本踩出来的三个坑，都写在脚本注释里：
+
+1. **整页截图前必须真滚动一遍** —— 靠 IntersectionObserver 进场的元素在视口外永远 `opacity:0`，
+   直接 `captureBeyondViewport` 截出来是一片空白。
+2. **`Page.navigate` 到只差 `#hash` 的 URL 不会重载文档** —— 页面 state 还是初始化时的旧值。
+   要截「登录后」的样子，URL 必须带别的查询参数强制真重载，否则截出来永远是未登录空态。
+3. **`captureScreenshot` 可能拍到重载前的旧帧** —— 连续两次出现同一 sha256 的截图就该怀疑这个，
+   而不是怀疑浏览器缓存（我为此白改了三轮代码）。所以每张都先等目标元素出现再截。
 
 ## License
 

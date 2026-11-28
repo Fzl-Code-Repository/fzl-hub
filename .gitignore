@@ -3,5 +3,6 @@ node_modules/
 .DS_Store
 .probe/
 
-# 验收脚本产物
+# 验收脚本产物（截图是本地运行时生成的，不进仓库 —— 报告里已经 base64 内嵌了）
 verify/verify-report.json
+.shots/

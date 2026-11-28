@@ -161,6 +161,14 @@ async function verifyShortlink() {
   });
   record(P, '空 URL 被校验拦下', bad.status === 400, `${bad.status} · ${bad.body?.message ?? ''}`);
 
+  // 前端也要验 —— 之前两个项目都只有 API，"接口 200"不等于"用户能用"
+  const page = await hit(`${base}/`, { parse: 'text' });
+  const js = await hit(`${base}/app.js`, { parse: 'text' });
+  record(P, '自带前端页面能打开', page.ok && page.status === 200 && page.ct.includes('text/html'),
+    `${page.status} · ${page.body ? page.body.length : 0} 字节`);
+  record(P, '前端脚本能加载且不是空壳', js.ok && js.status === 200 && js.body.length > 10000,
+    `${js.status} · ${js.body ? js.body.length : 0} 字节`);
+
   return { code, target };
 }
 
@@ -253,6 +261,16 @@ async function verifyGallery(shortcode) {
 
   const anon = await hit(`${base}/api/albums`, { parse: 'json' });
   record(P, '未登录访问相册列表被拒', anon.status === 401, `${anon.status}`);
+
+  // 前端：根路径必须是首页（后端 WebConfig 里有 forward:/index.html），
+  // 否则用户打开 http://127.0.0.1:8083/ 会看到 404，还得自己猜要加 /index.html
+  const root = await hit(`${base}/`, { parse: 'text' });
+  const js = await hit(`${base}/app.js`, { parse: 'text' });
+  const css = await hit(`${base}/style.css`, { parse: 'text' });
+  record(P, '根路径直接是前端首页', root.ok && root.status === 200 && root.body.includes('云图库'),
+    `${root.status} · ${root.body ? root.body.length : 0} 字节`);
+  record(P, '前端脚本与样式都能加载', js.ok && js.body.length > 10000 && css.ok && css.body.length > 5000,
+    `app.js ${js.body.length} B · style.css ${css.body.length} B`);
 
   const del = await hit(`${base}/api/images/${imgId}`, { method: 'DELETE', headers: auth, parse: 'json' });
   record(P, '能删除图片', del.status === 200 || del.status === 204, `${del.status}`);
