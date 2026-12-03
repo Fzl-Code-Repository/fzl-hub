@@ -26,6 +26,69 @@
     overflow-x: hidden;
   }
 
+  /* ---------- 环境光 ---------- */
+  /* 两团低透明度辉光缓慢漂移。radial-gradient 自带柔边，不用 filter: blur()
+     （全屏 blur 每帧都要重新合成，代价很大）。z-index:-1 让它落在
+     body 背景之上、所有内容之下，正好是我们要的层次。 */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: -22%;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(44% 36% at 24% 30%, rgba(34, 211, 238, .10), transparent 68%),
+      radial-gradient(40% 34% at 76% 64%, rgba(167, 139, 250, .13), transparent 66%);
+    animation: aura 38s ease-in-out infinite alternate;
+  }
+  body::after {
+    content: "";
+    position: fixed;
+    inset: -26%;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(34% 30% at 58% 14%, rgba(232, 121, 249, .07), transparent 70%);
+    animation: aura2 46s ease-in-out infinite alternate;
+  }
+  @keyframes aura {
+    from { transform: translate3d(-4%, -2%, 0) scale(1); }
+    to   { transform: translate3d(5%, 4%, 0) scale(1.16); }
+  }
+  @keyframes aura2 {
+    from { transform: translate3d(4%, 5%, 0) scale(1.12); }
+    to   { transform: translate3d(-5%, -4%, 0) scale(1); }
+  }
+
+  /* ---------- 进场 / 滚动揭示 ---------- */
+  @keyframes riseIn {
+    from { opacity: 0; transform: translateY(13px); }
+    to   { opacity: 1; transform: none; }
+  }
+  /* backwards 填充：延迟期间隐身，动画结束后回到自然状态，
+     JS 挂掉也不会在 reduced-motion 下留下隐形元素。 */
+  .hero-inner > * { animation: riseIn .7s cubic-bezier(.22, .68, .32, 1) backwards; }
+  .hero-inner > :nth-child(2) { animation-delay: .05s; }
+  .hero-inner > :nth-child(3) { animation-delay: .10s; }
+  .hero-inner > :nth-child(4) { animation-delay: .15s; }
+
+  /* 渐进增强：默认全部可见，只有 JS 确认 IO 可用才加隐藏态。 */
+  .js-rv .rv {
+    opacity: 0;
+    transform: translateY(13px);
+    transition: opacity .6s ease, transform .6s cubic-bezier(.22, .68, .32, 1);
+  }
+  .js-rv .rv.in { opacity: 1; transform: none; }
+  .grid .rv:nth-child(2) { transition-delay: .05s; }
+  .grid .rv:nth-child(3) { transition-delay: .10s; }
+  .grid .rv:nth-child(4) { transition-delay: .15s; }
+
+  /* ---------- 状态呼吸 ---------- */
+  @keyframes badgeBreathe {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .55; }
+  }
+  .card .badge { animation: badgeBreathe 4.5s ease-in-out infinite; }
+
   /* ---------- 导航 ---------- */
   nav {
     position: fixed;
@@ -122,6 +185,7 @@
     transform: translateY(-3px);
     box-shadow: 0 0 40px rgba(34,211,238,.55), 0 0 90px rgba(167,139,250,.35);
   }
+  .hero .cta:active { transform: scale(.97); }
   .scroll-hint {
     position: absolute;
     bottom: 30px; left: 50%;
@@ -272,6 +336,12 @@
     border-radius: 16px;
     padding: 22px 20px;
     text-align: center;
+    transition: transform .3s cubic-bezier(.22,.68,.32,1), border-color .3s, box-shadow .3s;
+  }
+  .stat:hover {
+    transform: translateY(-4px);
+    border-color: rgba(148,163,255,.32);
+    box-shadow: 0 16px 34px rgba(0,0,0,.4), 0 0 22px rgba(122,140,255,.12);
   }
   .stat .num {
     font-size: 30px;
@@ -308,6 +378,24 @@
     section { padding: 80px 6vw; }
     .card .desc { min-height: 0; }
   }
+
+  /* ---------- 无障碍：减少动态 ---------- */
+  /* 注意不能只压 animation-duration —— .rv 必须显式复位成可见，
+     否则开了「减少动态效果」的用户看到的就是一片 opacity:0 的空白页。 */
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    body::before, body::after { animation: none; }
+    .scroll-hint { animation: none; opacity: .7; }
+    .card::before { animation: none; }
+    .card .badge { animation: none; }
+    .hero-inner > * { animation: none; opacity: 1; transform: none; }
+    .js-rv .rv { opacity: 1 !important; transform: none !important; transition: none; }
+    *, *::before, *::after {
+      transition-duration: 1ms !important;
+      animation-duration: .01ms !important;
+      animation-iteration-count: 1 !important;
+    }
+  }
 </style>
 </head>
 <body>
@@ -332,13 +420,13 @@
 </header>
 
 <section id="works">
-  <div class="sec-head">
+  <div class="sec-head rv">
     <div class="en">Works</div>
     <h2>作品</h2>
   </div>
   <div class="grid">
 
-    <div class="card">
+    <div class="card rv">
       <span class="badge">UI KIT</span>
       <div class="icon">
         <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#22d3ee" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -353,7 +441,7 @@
       </a>
     </div>
 
-    <div class="card">
+    <div class="card rv">
       <span class="badge">FULLSTACK</span>
       <div class="icon">
         <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -368,7 +456,7 @@
       </a>
     </div>
 
-    <div class="card">
+    <div class="card rv">
       <span class="badge">GALLERY</span>
       <div class="icon">
         <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#22d3ee" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -383,7 +471,7 @@
       </a>
     </div>
 
-    <div class="card">
+    <div class="card rv">
       <span class="badge">SERVICE</span>
       <div class="icon">
         <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -403,17 +491,17 @@
 </section>
 
 <section id="about">
-  <div class="sec-head">
+  <div class="sec-head rv">
     <div class="en">About</div>
     <h2>关于</h2>
   </div>
   <div class="about-wrap">
-    <div>
+    <div class="rv">
       <p><strong>FZL 工作室是一个自建的项目集合</strong>——从 UI 组件集到后端服务，所有代码归属于同一套个人工程体系，按兴趣与实际需求驱动，逐个从想法推进到可运行的产品。</p>
       <p>我们<strong>注重零依赖与可自部署</strong>：组件库不引外部包，服务端不绑定特定云厂商，任何项目都可以拉下来在自己的机器上跑起来，不依赖看不见的第三方。</p>
       <p>这里没有花哨的承诺，只有一个朴素的标准——<strong>每个项目都要真的能跑</strong>。</p>
     </div>
-    <div class="stats">
+    <div class="stats rv">
       <div class="stat"><div class="num">4</div><div class="label">开源项目</div></div>
       <div class="stat"><div class="num">0</div><div class="label">外部依赖</div></div>
       <div class="stat"><div class="num">100%</div><div class="label">可自部署</div></div>
@@ -423,7 +511,7 @@
 </section>
 
 <footer>
-  <p><span class="fzl">FZL 工作室</span> © 2026 · Built with DSH</p>
+  <p class="rv"><span class="fzl">FZL 工作室</span> © 2026 · Built with DSH</p>
 </footer>
 
 <script>
@@ -516,6 +604,48 @@
 
   window.addEventListener('resize', function () { resize(); init(); });
   start();
+})();
+
+/* ---------- 滚动揭示 ---------- */
+(function () {
+  if (!('IntersectionObserver' in window)) return;
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) return; // CSS 里 .rv 已显式保持可见，这里直接不接管
+
+  document.documentElement.classList.add('js-rv');
+  var pending = new Set(Array.prototype.slice.call(document.querySelectorAll('.rv')));
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      // bottom < 0：元素整体已在视口上方（一次跳到底时 IO 未必回调到它，这里兜底）
+      if (e.isIntersecting || e.boundingClientRect.bottom < 0) reveal(e.target);
+    });
+  }, { rootMargin: '0px 0px -6% 0px', threshold: .05 });
+
+  function reveal(el) {
+    if (!pending.has(el)) return;
+    el.classList.add('in');
+    pending.delete(el);
+    io.unobserve(el);
+  }
+
+  pending.forEach(function (el) { io.observe(el); });
+
+  // 关键兜底：IntersectionObserver 只在「相交状态变化」时回调。用户按 End / 点锚点
+  // 一次跳到底时，被整屏跳过的元素从「视口下方不可见」直接变成「视口上方不可见」，
+  // 相交状态始终为 false，回调根本不触发，这些元素会永远停在 opacity:0 —— 往回滚
+  // 就是一片空白。所以在滚动时补一次扫尾，把仍在视口上方的待揭示元素直接标记为已揭示。
+  var ticking = false;
+  function sweep() {
+    ticking = false;
+    pending.forEach(function (el) {
+      if (el.getBoundingClientRect().bottom < 0) reveal(el);
+    });
+  }
+  window.addEventListener('scroll', function () {
+    if (!pending.size || ticking) return;
+    ticking = true;
+    requestAnimationFrame(sweep);
+  }, { passive: true });
 })();
 </script>
 </body>
